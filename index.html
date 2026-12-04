@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bajar TikTok</title>
 <meta name="theme-color" content="#0f0f14">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Descarga">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -43,13 +50,38 @@ h3{font-size:16px;margin:28px 0 10px;color:var(--mut);font-weight:600}
 .note{color:var(--mut);font-size:13px;margin-top:26px;line-height:1.45}
 .spin{width:18px;height:18px;border:3px solid #0003;border-top-color:#000;border-radius:50%;animation:s .7s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.top img{width:44px;height:44px;border-radius:11px;flex:none}
+.top h1{margin:0}
+.inst{display:flex;gap:12px;align-items:center;margin:0 0 18px;padding:12px 14px;border-radius:14px;background:linear-gradient(90deg,#25f4ee22,#fe2c5522);border:1px solid var(--line)}
+.inst p{margin:0;flex:1;font-size:15px}
+.inst button{background:var(--ink);min-height:44px;flex:none}
+.inst .x{background:transparent;color:var(--mut);padding:0 8px;min-width:44px}
+.ios{margin:0 0 18px;padding:14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:15px}
+.ios ol{margin:8px 0 0;padding-left:20px}
+.ios li{margin:4px 0}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <main>
-  <h1>Bajar TikTok</h1>
+  <div class="top"><img src="icons/icon-192.png" alt=""><h1>Bajar TikTok</h1></div>
   <p class="sub">Pega el enlace del video y descárgalo sin marca de agua.</p>
+
+  <div class="inst" id="inst" hidden>
+    <p><b>Instala la app</b> en tu celular y compártele videos directo desde TikTok.</p>
+    <button type="button" id="instBtn">Instalar</button>
+    <button type="button" class="x" id="instX" aria-label="Cerrar">✕</button>
+  </div>
+
+  <div class="ios" id="ios" hidden>
+    <b>Instalar en iPhone</b>
+    <ol>
+      <li>Toca el botón <b>Compartir</b> de Safari (cuadro con flecha).</li>
+      <li>Elige <b>Agregar a pantalla de inicio</b>.</li>
+      <li>Toca <b>Agregar</b>.</li>
+    </ol>
+  </div>
 
   <form class="box" id="f">
     <div class="row">
@@ -65,7 +97,7 @@ h3{font-size:16px;margin:28px 0 10px;color:var(--mut);font-weight:600}
   <h3 id="hh" hidden>Recientes</h3>
   <div class="hist" id="hist"></div>
 
-  <p class="note">En TikTok: botón <b>Compartir → Copiar enlace</b>, luego vuelve aquí y toca <b>Pegar</b>. Funciona con videos públicos y presentaciones de fotos. Usa los videos para ver sin conexión o con permiso del creador.</p>
+  <p class="note">En TikTok: botón <b>Compartir → Copiar enlace</b>, luego vuelve aquí y toca <b>Pegar</b>. Con la app instalada en Android, también puedes elegir <b>Compartir → Descarga</b> y el video se busca solo. Funciona con videos públicos y presentaciones de fotos. Usa los videos para ver sin conexión o con permiso del creador.</p>
 </main>
 
 <script>
@@ -197,9 +229,38 @@ function hist(){
 $('hist').addEventListener('click', e => { const b = e.target.closest('.hi'); if(b) buscar(leer()[+b.dataset.i].url); });
 hist();
 
-// Si se abre con ?url=... (por ejemplo desde un atajo), busca directo
-const q = new URLSearchParams(location.search).get('url') || new URLSearchParams(location.search).get('text');
-if(q) buscar(q);
+// Si se abre con ?url=... o al compartir desde TikTok (?text=...), busca directo
+const qs = new URLSearchParams(location.search);
+const q = [qs.get('url'), qs.get('text'), qs.get('title')].find(v => v && /tiktok\.com/i.test(v));
+if(q){ buscar(q); history.replaceState(null, '', location.pathname); }
+
+// ---- Instalar como app ----
+const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const cerrado = (() => { try{ return localStorage.getItem('tt_inst_x') === '1'; }catch{ return false; } })();
+let promptInst = null;
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); promptInst = e;
+  if(!instalada && !cerrado) $('inst').hidden = false;
+});
+$('instBtn').addEventListener('click', async () => {
+  if(!promptInst) return;
+  promptInst.prompt();
+  const r = await promptInst.userChoice;
+  promptInst = null; $('inst').hidden = true;
+  if(r.outcome === 'accepted') msg('App instalada. Búscala en tu pantalla de inicio.');
+});
+$('instX').addEventListener('click', () => {
+  $('inst').hidden = true;
+  try{ localStorage.setItem('tt_inst_x','1'); }catch{}
+});
+window.addEventListener('appinstalled', () => { $('inst').hidden = true; });
+
+// iPhone/iPad no tiene botón de instalar: se muestran los pasos
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if(ios && !instalada && !cerrado) $('ios').hidden = false;
 }
 </script>
 </body>
