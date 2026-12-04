@@ -1,7 +1,7 @@
 {
   "name": "Descarga Gratis",
   "short_name": "Descarga",
-  "description": "Descarga videos de TikTok sin marca de agua",
+  "description": "Descarga videos de TikTok y X (Twitter)",
   "id": "./",
   "start_url": "./",
   "scope": "./",

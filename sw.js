@@ -1,6 +1,6 @@
 // Service worker: guarda la app para que abra rápido e instalable.
 // Las búsquedas y descargas de videos siempre van por internet.
-const CACHE = 'descargagratis-v2';
+const CACHE = 'descargagratis-v3';
 const APP = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
 self.addEventListener('install', e => {

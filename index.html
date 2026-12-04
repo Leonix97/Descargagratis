@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bajar TikTok</title>
+<title>Descarga Gratis</title>
 <meta name="theme-color" content="#0f0f14">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -45,7 +45,7 @@ button:disabled{opacity:.5;cursor:wait}
 .pics a img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block}
 h3{font-size:16px;margin:28px 0 10px;color:var(--mut);font-weight:600}
 .hist{display:grid;gap:8px}
-.hi{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;cursor:pointer;color:var(--ink);text-align:left;font:15px Outfit,sans-serif;width:100%}
+.hi{display:flex;justify-content:flex-start;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;cursor:pointer;color:var(--ink);text-align:left;font:15px Outfit,sans-serif;width:100%}
 .hi img{width:40px;height:54px;object-fit:cover;border-radius:6px;flex:none;background:#000}
 .hi span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .note{color:var(--mut);font-size:13px;margin-top:26px;line-height:1.45}
@@ -61,13 +61,16 @@ h3{font-size:16px;margin:28px 0 10px;color:var(--mut);font-weight:600}
 .ios{margin:0 0 18px;padding:14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:15px}
 .ios ol{margin:8px 0 0;padding-left:20px}
 .ios li{margin:4px 0}
+.tabs{display:flex;gap:6px;margin-bottom:12px;padding:4px;background:#111118;border-radius:12px}
+.tab{flex:1;min-height:42px;background:transparent;color:var(--mut);font-size:15px}
+.tab[aria-selected=true]{background:#26262f;color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <main>
-  <div class="top"><img src="icons/icon-192.png" alt=""><h1>Bajar TikTok</h1></div>
-  <p class="sub">Pega el enlace del video y descárgalo sin marca de agua.</p>
+  <div class="top"><img src="icons/icon-192.png" alt=""><h1>Descarga Gratis</h1></div>
+  <p class="sub">Pega el enlace y descarga el video. Reconoce la red sola.</p>
 
   <div class="inst" id="inst" hidden>
     <p><b>Instala la app</b> en tu celular y compártele videos directo desde TikTok.</p>
@@ -84,7 +87,11 @@ h3{font-size:16px;margin:28px 0 10px;color:var(--mut);font-weight:600}
     </ol>
   </div>
 
-  <form class="box" id="f">
+  <form class="box" id="f" novalidate>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab" role="tab" data-r="tiktok" aria-selected="true">TikTok</button>
+      <button type="button" class="tab" role="tab" data-r="x" aria-selected="false">X (Twitter)</button>
+    </div>
     <div class="row">
       <input id="u" type="url" inputmode="url" autocomplete="off" placeholder="https://vm.tiktok.com/..." aria-label="Enlace de TikTok">
       <button type="button" class="ghost" id="paste" aria-label="Pegar">Pegar</button>
@@ -98,71 +105,128 @@ h3{font-size:16px;margin:28px 0 10px;color:var(--mut);font-weight:600}
   <h3 id="hh" hidden>Recientes</h3>
   <div class="hist" id="hist"></div>
 
-  <p class="note">En TikTok: botón <b>Compartir → Copiar enlace</b>, luego vuelve aquí y toca <b>Pegar</b>. Con la app instalada en Android, también puedes elegir <b>Compartir → Descarga</b> y el video se busca solo. Funciona con videos públicos y presentaciones de fotos. Usa los videos para ver sin conexión o con permiso del creador.</p>
+  <p class="note">En TikTok o X: botón <b>Compartir → Copiar enlace</b>, luego vuelve aquí y toca <b>Pegar</b>. Con la app instalada en Android, también puedes elegir <b>Compartir → Descarga</b> y el video se busca solo. Funciona con publicaciones públicas: videos, GIFs y fotos. Usa los videos para ver sin conexión o con permiso del creador.</p>
 </main>
 
 <script>
 {
-const API = 'https://www.tikwm.com/api/';
-const BASE = 'https://www.tikwm.com';
+const TIKWM = 'https://www.tikwm.com';
+const FX = 'https://api.fxtwitter.com';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const abs = u => !u ? '' : u.startsWith('http') ? u : BASE + (u.startsWith('/') ? '' : '/') + u;
+const abs = u => !u ? '' : u.startsWith('http') ? u : TIKWM + (u.startsWith('/') ? '' : '/') + u;
 const mb = b => b ? (b/1048576).toFixed(1) + ' MB' : '';
 let current = null;
+
+// Redes que la app reconoce
+const REDES = {
+  tiktok: { nombre: 'TikTok', re: /tiktok\.com/i, ph: 'https://vm.tiktok.com/...' },
+  x:      { nombre: 'X (Twitter)', re: /(?:^|\/\/|\.)(?:x|twitter|fxtwitter|vxtwitter|fixupx)\.com\/.+\/status\/\d+/i, ph: 'https://x.com/usuario/status/...' }
+};
+const detectar = u => Object.keys(REDES).find(k => REDES[k].re.test(u));
 
 function msg(t, err){ const m = $('msg'); m.textContent = t || ''; m.className = 'msg' + (err ? ' err' : ''); }
 
 function cleanUrl(t){
-  const m = String(t).match(/https?:\/\/[^\s]*tiktok\.com[^\s]*/i);
+  const m = String(t).match(/https?:\/\/[^\s]*(?:tiktok|x|twitter|fxtwitter|vxtwitter|fixupx)\.com[^\s]*/i);
   return m ? m[0] : String(t).trim();
+}
+
+// ---- Pestañas ----
+let red = 'tiktok';
+function pestana(k){
+  red = k;
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.r === k));
+  $('u').placeholder = REDES[k].ph;
+  $('u').setAttribute('aria-label', 'Enlace de ' + REDES[k].nombre);
+}
+document.querySelector('.tabs').addEventListener('click', e => {
+  const t = e.target.closest('.tab'); if(t){ pestana(t.dataset.r); msg(''); }
+});
+
+// ---- TikTok (tikwm) ----
+async function deTiktok(url){
+  const r = await fetch(TIKWM + '/api/?hd=1&url=' + encodeURIComponent(url));
+  const j = await r.json();
+  if(j.code !== 0 || !j.data) throw new Error(j.msg || 'No se encontró el video');
+  const d = j.data, ops = [];
+  const fotos = Array.isArray(d.images) ? d.images : [];
+  if(!fotos.length){
+    if(d.hdplay) ops.push({t: 'Video HD sin marca ' + mb(d.hd_size), u: abs(d.hdplay), ext: 'mp4'});
+    if(d.play) ops.push({t: 'Video sin marca ' + mb(d.size), u: abs(d.play), ext: 'mp4'});
+    if(d.wmplay) ops.push({t: 'Video con marca ' + mb(d.wm_size), u: abs(d.wmplay), ext: 'mp4'});
+  }
+  if(d.music) ops.push({t: 'Solo audio (MP3)', u: abs(d.music), ext: 'mp3'});
+  return {
+    red: 'tiktok', id: d.id, titulo: d.title, user: d.author?.unique_id || d.author?.nickname || '',
+    cover: abs(d.cover || d.origin_cover), dur: d.duration, ops, fotos
+  };
+}
+
+// ---- X / Twitter (FxTwitter) ----
+async function deX(url){
+  const m = url.match(/\.com\/([^/?#]+)\/status\/(\d+)/i);
+  if(!m) throw new Error('Enlace de X no válido');
+  const user = m[1] === 'i' ? '' : m[1] + '/';
+  const r = await fetch(`${FX}/${user}status/${m[2]}`);
+  const j = await r.json();
+  if(j.code !== 200 || !j.tweet) throw new Error(j.message || 'No se encontró la publicación');
+  const t = j.tweet, med = t.media || {};
+  const vids = med.videos || [];
+  const fotos = (med.photos || []).map(p => p.url);
+  const ops = vids.map((v, i) => {
+    // Si viene la lista de calidades, elige la de mayor resolución en MP4
+    const mp4 = (v.variants || []).filter(x => /mp4/i.test(x.content_type || x.url || '')).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+    const u = mp4[0]?.url || v.url;
+    const tipo = v.type === 'gif' ? 'GIF' : 'Video';
+    return {t: `${tipo}${vids.length > 1 ? ' ' + (i + 1) : ''}${v.height ? ' ' + v.height + 'p' : ''}`, u, ext: 'mp4'};
+  });
+  if(!ops.length && !fotos.length) throw new Error('Esta publicación no tiene video ni fotos');
+  return {
+    red: 'x', id: t.id, titulo: t.text, user: t.author?.screen_name || '',
+    cover: vids[0]?.thumbnail_url || fotos[0] || t.author?.avatar_url || '',
+    dur: vids[0]?.duration ? Math.round(vids[0].duration) : 0, ops, fotos
+  };
 }
 
 async function buscar(url){
   url = cleanUrl(url);
-  if(!/tiktok\.com/i.test(url)){ msg('Ese no parece un enlace de TikTok.', true); return; }
+  const k = detectar(url);
+  if(!k){ msg('Pega un enlace de TikTok o de X (Twitter). Instagram, Facebook y YouTube no están disponibles.', true); return; }
+  pestana(k);
   $('u').value = url;
   const go = $('go'); go.disabled = true; go.innerHTML = '<span class="spin"></span> Buscando…';
   msg(''); $('res').innerHTML = '';
   try{
-    const r = await fetch(API + '?hd=1&url=' + encodeURIComponent(url));
-    const j = await r.json();
-    if(j.code !== 0 || !j.data) throw new Error(j.msg || 'No se encontró el video');
-    current = j.data;
-    pintar(j.data);
-    guardar(url, j.data);
+    const d = k === 'x' ? await deX(url) : await deTiktok(url);
+    current = d;
+    pintar(d);
+    guardar(url, d);
   }catch(e){
-    msg('No se pudo obtener: ' + e.message + '. Revisa que el video sea público e inténtalo de nuevo en unos segundos.', true);
+    msg('No se pudo obtener: ' + e.message + '. Revisa que la publicación sea pública e inténtalo de nuevo en unos segundos.', true);
   }finally{
     go.disabled = false; go.textContent = 'Buscar video';
   }
 }
 
 function pintar(d){
-  const autor = d.author?.unique_id ? '@' + d.author.unique_id : (d.author?.nickname || '');
-  const fotos = Array.isArray(d.images) && d.images.length;
-  let botones = '';
-  if(fotos){
-    botones = `<button class="btn main" data-k="imgs">Descargar ${d.images.length} fotos</button>`;
-  }else{
-    if(d.hdplay) botones += `<button class="btn main" data-k="hdplay">Video HD sin marca ${mb(d.hd_size)}</button>`;
-    if(d.play) botones += `<button class="btn ${d.hdplay?'ghost':'main'}" data-k="play">Video sin marca ${mb(d.size)}</button>`;
-    if(d.wmplay) botones += `<button class="btn ghost" data-k="wmplay">Video con marca ${mb(d.wm_size)}</button>`;
-  }
-  if(d.music) botones += `<button class="btn ghost" data-k="music">Solo audio (MP3)</button>`;
+  // Primero los videos; las fotos son el botón principal solo si no hay video
+  const hayVideo = d.ops.some(o => o.ext === 'mp4');
+  let botones = d.ops.map((o, i) => `<button class="btn ${hayVideo && i === 0 ? 'main' : 'ghost'}" data-o="${i}">${esc(o.t)}</button>`).join('');
+  if(d.fotos.length) botones = (hayVideo ? botones : '') + `<button class="btn ${hayVideo ? 'ghost' : 'main'}" data-f="1">Descargar ${d.fotos.length === 1 ? 'la foto' : d.fotos.length + ' fotos'}</button>` + (hayVideo ? '' : botones);
   $('res').innerHTML = `
     <div class="box">
       <div class="vid">
-        <img src="${esc(abs(d.cover || d.origin_cover))}" alt="" referrerpolicy="no-referrer">
-        <div><h2>${esc(d.title || 'Sin descripción')}</h2><div class="au">${esc(autor)}${d.duration ? ' · ' + d.duration + ' s' : ''}</div></div>
+        <img src="${esc(d.cover)}" alt="" referrerpolicy="no-referrer">
+        <div><h2>${esc(d.titulo || 'Sin descripción')}</h2><div class="au">${esc(REDES[d.red].nombre)}${d.user ? ' · @' + esc(d.user) : ''}${d.dur ? ' · ' + d.dur + ' s' : ''}</div></div>
       </div>
       <div class="dl">${botones}</div>
-      ${fotos ? `<div class="pics">${d.images.map(i=>`<a href="${esc(i)}" target="_blank" rel="noopener"><img src="${esc(i)}" alt="" referrerpolicy="no-referrer"></a>`).join('')}</div>` : ''}
+      ${d.fotos.length ? `<div class="pics">${d.fotos.map(i=>`<a href="${esc(i)}" target="_blank" rel="noopener"><img src="${esc(i)}" alt="" referrerpolicy="no-referrer"></a>`).join('')}</div>` : ''}
     </div>`;
 }
 
 function nombre(d, ext, n){
-  const base = ((d.author?.unique_id || 'tiktok') + '_' + (d.id || Date.now())).replace(/[^\w.-]/g,'_');
+  const base = (d.red + '_' + (d.user || 'video') + '_' + (d.id || Date.now())).replace(/[^\w.-]/g,'_');
   return base + (n ? '_' + n : '') + '.' + ext;
 }
 
@@ -188,24 +252,26 @@ async function bajar(url, file, btn){
   }catch(e){
     // Si el navegador bloquea la descarga directa, se abre el archivo para guardarlo a mano
     window.open(url, '_blank', 'noopener');
-    msg('Se abrió el video en otra pestaña: mantén presionado (o ⋮) → Descargar / Guardar video.');
+    msg('Se abrió el archivo en otra pestaña: mantén presionado (o ⋮) → Descargar / Guardar.');
   }finally{
     if(btn){ btn.disabled = false; btn.innerHTML = txt; }
   }
 }
 
 $('res').addEventListener('click', async e => {
-  const b = e.target.closest('button[data-k]'); if(!b || !current) return;
-  const k = b.dataset.k, d = current;
-  if(k === 'imgs'){
-    for(let i = 0; i < d.images.length; i++){
-      b.textContent = `Foto ${i+1} de ${d.images.length}…`;
-      await bajar(d.images[i], nombre(d, 'jpg', i+1));
+  const b = e.target.closest('button'); if(!b || !current) return;
+  const d = current;
+  if(b.dataset.f){
+    const txt = b.textContent;
+    for(let i = 0; i < d.fotos.length; i++){
+      b.textContent = `Foto ${i+1} de ${d.fotos.length}…`;
+      await bajar(d.fotos[i], nombre(d, 'jpg', d.fotos.length > 1 ? i+1 : 0));
     }
-    b.textContent = `Descargar ${d.images.length} fotos`;
+    b.textContent = txt;
     return;
   }
-  bajar(abs(d[k]), nombre(d, k === 'music' ? 'mp3' : 'mp4'), b);
+  const o = d.ops[+b.dataset.o];
+  if(o) bajar(o.u, nombre(d, o.ext, d.ops.filter(x => x.ext === 'mp4').length > 1 && o.ext === 'mp4' ? +b.dataset.o + 1 : 0), b);
 });
 
 $('f').addEventListener('submit', e => { e.preventDefault(); buscar($('u').value); });
@@ -219,7 +285,7 @@ $('paste').addEventListener('click', async () => {
 function leer(){ try{ return JSON.parse(localStorage.getItem('tt_hist') || '[]'); }catch{ return []; } }
 function guardar(url, d){
   const h = leer().filter(x => x.url !== url);
-  h.unshift({url, t: d.title || '', c: abs(d.cover || ''), a: d.author?.unique_id || ''});
+  h.unshift({url, t: d.titulo || '', c: d.cover || '', a: d.user || ''});
   try{ localStorage.setItem('tt_hist', JSON.stringify(h.slice(0, 12))); }catch{}
   hist();
 }
@@ -232,7 +298,7 @@ hist();
 
 // Si se abre con ?url=... o al compartir desde TikTok (?text=...), busca directo
 const qs = new URLSearchParams(location.search);
-const q = [qs.get('url'), qs.get('text'), qs.get('title')].find(v => v && /tiktok\.com/i.test(v));
+const q = [qs.get('url'), qs.get('text'), qs.get('title')].find(v => v && detectar(cleanUrl(v)));
 if(q){ buscar(q); history.replaceState(null, '', location.pathname); }
 
 // ---- Instalar como app ----
